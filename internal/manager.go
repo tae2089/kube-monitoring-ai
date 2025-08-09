@@ -49,14 +49,14 @@ func NewManager(kubeConfigPath, slackWebhook, modelName, googleAPIKey string, ku
 }
 
 func (m *Manager) RunPodInformer(ctx context.Context) {
-	m.kubeDriver.RunPodInformer(ctx, func(pod *v1.Pod, container *v1.ContainerStatus) {
+	m.kubeDriver.RunPodInformer(ctx, func(pod *v1.Pod, container *v1.ContainerStatus) error {
 		reason := m.kubeDriver.GetEventsByPod(pod)
 		analysis, err := m.aiDriver.AnalyzeEventWithGemini(ctx, reason, pod.Namespace, pod.Name, container.Name, container.State.Waiting.Reason)
 		if err != nil {
 			log.Printf("failed to analyze pod pending: %v", err)
-			analysis = ""
+			return err
 		}
-		m.slackDriver.SendPodAlertMarkdown(
+		err = m.slackDriver.SendPodAlertMarkdown(
 			"Pod Pending",
 			pod.Namespace,
 			pod.Name,
@@ -64,30 +64,38 @@ func (m *Manager) RunPodInformer(ctx context.Context) {
 			container.State.Waiting.Reason,
 			analysis,
 		)
-	}, func(pod *v1.Pod, container *v1.ContainerStatus) {
+		if err != nil {
+			log.Printf("failed to send pod pending alert: %v", err)
+			return err
+		}
+		return nil
+	}, func(pod *v1.Pod, container *v1.ContainerStatus) error {
 		// exit code 1 일때는 log 분석
 		logs, err := m.kubeDriver.GetPodLogs(ctx, pod, container.Name, 100)
-		if container.State.Terminated.ExitCode != 1 {
-			reason := m.kubeDriver.GetEventsByPod(pod)
-			logs += "--kubernetes pod events--\n" + reason
-		}
+		reason := m.kubeDriver.GetEventsByPod(pod)
+		logs += "--kubernetes pod events--\n" + reason
 		if err != nil {
 			log.Printf("failed to get pod logs: %v", err)
-			return
+			return err
 		}
-		analysis, err := m.aiDriver.AnalyzeiLogWithGemin(ctx, logs, pod.Namespace, pod.Name, container.Name, "Error", container.State.Terminated.ExitCode)
+		analysis, err := m.aiDriver.AnalyzeiLogWithGemin(ctx, logs, pod.Namespace, pod.Name, container.Name, container.State.Terminated.Reason, container.State.Terminated.ExitCode)
 		if err != nil {
 			log.Printf("failed to analyze pod failed: %v", err)
-			return
+			return err
 		}
-		m.slackDriver.SendPodAlertMarkdown(
+		err = m.slackDriver.SendPodAlertMarkdown(
 			"Pod Failed",
 			pod.Namespace,
 			pod.Name,
 			container.Name,
-			pod.Status.Reason,
+			container.State.Terminated.Reason,
 			analysis,
 		)
+		if err != nil {
+			log.Printf("failed to send pod failed alert: %v", err)
+			return err
+		}
+		return nil
 	})
 }
 
