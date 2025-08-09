@@ -26,7 +26,7 @@ type KubeDriver struct {
 func NewKubeDriver(client *kubernetes.Clientset) *KubeDriver {
 	return &KubeDriver{
 		client:       client,
-		dedupeWindow: 5 * time.Minute, // 5분 동안 중복 방지
+		dedupeWindow: 10 * time.Minute, // 10분 동안 중복 방지
 	}
 }
 
@@ -45,7 +45,7 @@ func (k *KubeDriver) GetEventsByPod(pod *v1.Pod) string {
 	return buf.String()
 }
 
-func (k *KubeDriver) RunPodInformer(ctx context.Context, onPodPending func(pod *v1.Pod, container *v1.ContainerStatus), onPodFailed func(pod *v1.Pod, container *v1.ContainerStatus)) {
+func (k *KubeDriver) RunPodInformer(ctx context.Context, onPodPending func(pod *v1.Pod, container *v1.ContainerStatus) error, onPodFailed func(pod *v1.Pod, container *v1.ContainerStatus) error) {
 	factory := informers.NewSharedInformerFactory(k.client, 0)
 	factory.Core().V1().Pods().Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj interface{}) {},
@@ -57,7 +57,11 @@ func (k *KubeDriver) RunPodInformer(ctx context.Context, onPodPending func(pod *
 						if k.isErrorReason(cs.State.Waiting.Reason) {
 							key := fmt.Sprintf("pending:%s:%s:%s:%s", pod.Namespace, pod.Name, cs.Name, cs.State.Waiting.Reason)
 							if k.shouldLog(key) {
-								onPodPending(pod, &cs)
+								err := onPodPending(pod, &cs)
+								if err != nil {
+									log.Println("informer - pod pending func error", err)
+									break
+								}
 								log.Println("pending pod error", pod.Namespace, pod.Name, cs.Name, cs.State.Waiting.Reason)
 							}
 							break
@@ -68,8 +72,12 @@ func (k *KubeDriver) RunPodInformer(ctx context.Context, onPodPending func(pod *
 						if cs.State.Terminated != nil && cs.State.Terminated.ExitCode != 0 {
 							key := fmt.Sprintf("failed:%s:%s:%s", pod.Namespace, pod.Name, cs.Name)
 							if k.shouldLog(key) {
-								onPodFailed(pod, &cs)
-								log.Println("pod informerfailed pod error", pod.Namespace, pod.Name, cs.Name)
+								err := onPodFailed(pod, &cs)
+								if err != nil {
+									log.Println("informer - pod failed func error", err)
+									break
+								}
+								log.Println("informer - pod failed error", pod.Namespace, pod.Name, cs.Name)
 							}
 						}
 					}
