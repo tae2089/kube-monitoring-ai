@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "test-pod"
+  namespace: default
+  labels:
+    app: "test-pod"
+spec:
+  containers:
+    - name: test-pod
+      image: "tae2089/go-sample-http:1"
+      ports:
+        - containerPort: 8080
+          name: http
