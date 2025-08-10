@@ -52,9 +52,9 @@ func (a *AIDriver) AnalyzeiLogWithGemin(ctx context.Context, logText, ns, pod, c
 - Status Code: %d
 
 요구사항:
-1) 장애 원인을 핵심만 요약
-2) 즉시 시도할 수 있는 해결방안 1~3개(명령/매니페스트 스니펫 포함 가능)
-3) 재발 방지 체크리스트(간단)
+1) 실패 원인 요약 (네트워크/핸들러/타임아웃/초기 지연 등)
+2) 즉시 시도할 해결책 1~3개 (probe 파라미터나 앱 핸들러 개선 등 구체적으로)
+3) 재발 방지 체크리스트 (예: 프로브 파라미터 변경, 앱 핸들러 개선, replica 증가 등)
 4) 응답은 반드시 Slack mrkdwn 형식으로 반환하며 40000자 미만으로 작성한다.
 
 **응답 형식 (Slack mrkdwn):**
@@ -85,7 +85,7 @@ func (a *AIDriver) AnalyzeEventWithGemini(ctx context.Context, reason, ns, pod, 
 	요구사항:
 	1) 실패 원인 요약 (네트워크/핸들러/타임아웃/초기 지연 등)
 	2) 즉시 시도할 해결책 1~3개 (probe 파라미터나 앱 핸들러 개선 등 구체적으로)
-	3) 재발 방지 체크리스트 (예: 프로브 파라미터 변경, 앱 핸들러 개선 등)
+	3) 재발 방지 체크리스트 (예: 프로브 파라미터 변경, 앱 핸들러 개선, replica 증가 등)
 	4) 응답은 반드시 Slack mrkdwn 형식으로 반환하며 40000자 미만으로 작성한다.
 
 	**응답 형식 (Slack mrkdwn):**
